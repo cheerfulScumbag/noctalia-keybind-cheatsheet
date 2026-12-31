@@ -1,0 +1,5 @@
+Package {
+    name: "keybind_dev"
+    version: "0.1.0"
+    entry: "keybind_dev.main"
+}

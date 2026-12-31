@@ -1,0 +1,330 @@
+namespace keybind_dev
+
+// Dev-only verification CLI for the standalone plugin checkout.
+// It is not shipped inside the Noctalia plugin directory.
+
+fn path_exists(path: str) -> bool needs { std.sys.Fs } {
+    (try std.sys.Fs.stat(path)).is_ok()
+}
+
+fn lua_string(value: str) -> str {
+    std.json.encode(value)
+}
+
+fn lua_literal(value: std.json.Value) -> str {
+    match value {
+        .Null => "nil",
+        .Bool { value: v } => if v { "true" } else { "false" },
+        .Number { value: n } => n.text.clone(),
+        .Str { value: s } => lua_string(s),
+        .List { items } => {
+            let out: str = "{"
+            let count = std.buf.len(items)
+            loop (i: u64 = 0) {
+                if i >= count { break }
+                if i > 0 { out.push(",") }
+                out.push(lua_literal(std.buf.get(items, i)))
+                continue(i + 1)
+            }
+            out.push("}")
+            out
+        },
+        .Object { keys, values } => {
+            let out: str = "{"
+            let count = std.buf.len(keys)
+            loop (i: u64 = 0) {
+                if i >= count { break }
+                if i > 0 { out.push(",") }
+                out.push("[")
+                out.push(lua_string(std.buf.get(keys, i)))
+                out.push("]=")
+                out.push(lua_literal(std.buf.get(values, i)))
+                continue(i + 1)
+            }
+            out.push("}")
+            out
+        }
+    }
+}
+
+fn equals(level: u64) -> str {
+    let out = ""
+    loop (i: u64 = 0) {
+        if i >= level { return out }
+        out.push("=")
+        continue(i + 1)
+    }
+}
+
+fn lua_long_string(text: str) -> str {
+    loop (level: u64 = 0) {
+        let eq = equals(level)
+        let suffix = ""
+        suffix.push("]")
+        suffix.push(eq)
+        suffix.push("]")
+        if !text.contains(suffix) {
+            let out = ""
+            out.push("[")
+            out.push(eq)
+            out.push("[")
+            out.push(text)
+            out.push(suffix)
+            return out
+        }
+        continue(level + 1)
+    }
+}
+
+fn generate_selftest_script(plugin: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let tests = std.path.join(plugin, "tests")
+    let fixtures = std.path.join(tests, "fixtures")
+    let expected_text = std.sys.Fs.read_text(std.path.join(tests, "expected.json"))?
+    let expected = std.json.Value.parse(expected_text)?
+    let binds_path = std.path.join(fixtures, "hypr/binds.json")
+    let binds_text = if path_exists(binds_path) {
+        std.sys.Fs.read_text(binds_path)?
+    } else {
+        "[]"
+    }
+    let binds = std.json.Value.parse(binds_text)?
+
+    let out: str = ""
+    out.push("local host = require(\"./host_mock\")\n")
+    out.push("host.setFiles({\n")
+    let entries = std.fs_ops.walk_dir(fixtures)?
+    loop (i: u64 = 0) {
+        if i >= entries.len() { break }
+        let entry = entries[i]
+        if !entry.is_dir {
+            let content = std.sys.Fs.read_text(entry.path)?
+            let relative = entry.path
+            if std.text.starts_with(relative, fixtures) {
+                relative = relative[fixtures.len()..relative.len()]
+            }
+            if relative.starts_with("/") {
+                relative = relative[1..relative.len()]
+            }
+            let key = ""
+            key.push("/plugin/tests/fixtures/")
+            key.push(relative)
+            out.push("  [")
+            out.push(lua_string(key))
+            out.push("] = ")
+            out.push(lua_long_string(content))
+            out.push(",\n")
+        }
+        continue(i + 1)
+    }
+    out.push("})\n")
+    out.push("host.setConfig({ compositor = \"mango\", mango_config = \"/plugin/tests/fixtures/mango/main.conf\" })\n")
+    out.push("local translations = { without_description = \"Without Description\", other = \"Other\" }\n")
+    out.push("host.noctalia.tr = function(key, substitutions)\n")
+    out.push("  local value = translations[key] or key\n")
+    out.push("  for name, replacement in pairs(substitutions or {}) do value = value:gsub(\"{\" .. name .. \"}\", tostring(replacement)) end\n")
+    out.push("  return value\n")
+    out.push("end\n")
+    out.push("local service = require(\"../service\")\n")
+    out.push("local expected = ")
+    out.push(lua_literal(expected))
+    out.push("\n")
+    out.push("local binds = ")
+    out.push(lua_literal(binds))
+    out.push("\n")
+    out.push("host.setFile(\"/plugin/tests/expected.json\", host.noctalia.json.encode(expected))\n")
+    out.push("host.setFile(\"/plugin/tests/fixtures/hypr/binds.json\", host.noctalia.json.encode(binds))\n")
+    out.push("service.runSelfTest()\n")
+    out.push("local token = host.fileContent(\"/data/selftest.json\")\n")
+    out.push("assert(token ~= nil, \"selftest.json was not written\")\n")
+    out.push("local report = host.noctalia.json.decode(token)\n")
+    out.push("assert(type(report) == \"table\", \"selftest report did not decode\")\n")
+    out.push("local names = {\"mango\",\"hypr_conf\",\"niri\",\"hypr_lua\",\"fcitx\"}\n")
+    out.push("local errors = false\n")
+    out.push("for _, name in ipairs(names) do\n")
+    out.push("  local case = report.cases[name]\n")
+    out.push("  assert(case ~= nil, \"missing case \" .. name)\n")
+    out.push("  print((case.passed and \"PASS: \" or \"FAIL: \") .. name .. \" expected=\" .. tostring(case.expectedCount) .. \" actual=\" .. tostring(case.actualCount))\n")
+    out.push("  if not case.passed then\n")
+    out.push("    print(\"  missingDescription=\" .. tostring(case.missingDescription) .. \" missingCategory=\" .. tostring(case.missingCategory) .. \" missingKey=\" .. tostring(case.missingKey))\n")
+    out.push("    errors = true\n")
+    out.push("  end\n")
+    out.push("end\n")
+    out.push("assert(report.passed == true and not errors, \"self-test failed\")\n")
+    out.push("print(\"PASS: upstream self-test report passed\")\n")
+    out
+}
+
+fn luau_command(script: str, cwd: str) -> std.sys.Command needs { std.sys.Env } {
+    let luau = std.sys.Env.var("LUAU") ?? "luau"
+    let cmd = std.sys.command(luau)
+    std.sys.arg(mut cmd, script)
+    std.sys.in_dir(mut cmd, cwd)
+    cmd
+}
+
+fn run_luau(script: str, cwd: str) -> std.sys.Output needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    std.sys.Process.run_status(luau_command(script, cwd))?
+}
+
+fn cleanup_file(path: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("rm")
+    std.sys.arg(mut cmd, "-f")
+    std.sys.arg(mut cmd, path)
+    let _ = std.sys.Process.run_status(cmd)?
+    ()
+}
+
+fn output_ok(output: std.sys.Output) -> bool {
+    match output.status {
+        .Code { code: c } => c == 0,
+        _ => false,
+    }
+}
+
+fn print_output(output: std.sys.Output) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if !output.stdout.is_empty() {
+        std.sys.Stdio.write_out(output.stdout)?
+    }
+    if !output.stderr.is_empty() {
+        std.sys.Stdio.eprintln(output.stderr)
+    }
+}
+
+fn absolute_path(path: str, cwd: str) -> str {
+    if path.starts_with("/") {
+        std.path.normalize(path)
+    } else {
+        std.path.join(cwd, path)
+    }
+}
+
+fn print_usage() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let text = ""
+    text.push("keybind-dev: dev-only verification CLI for noctalia-keybind-cheatsheet\n")
+    text.push("usage: blood run -- verify [--plugin DIR] [--spec FILE]\n")
+    text.push("       blood run -- selftest [--plugin DIR]\n")
+    text.push("       blood run -- spec [--spec FILE]\n")
+    text.push("The luau binary is read from $$LUAU (default: luau).\n")
+    std.sys.Stdio.write_out(text)?
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Env }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad, std.NotFound } {
+    let args = std.os.args()
+    let command = if args.len() > 0 && !args[0].starts_with("--") {
+        args[0].clone()
+    } else {
+        "verify"
+    }
+    let first_flag: u64 = if args.len() > 0 && !args[0].starts_with("--") { 1 } else { 0 }
+    let cwd = std.sys.Env.var("PWD") ?? "."
+    let plugin_arg: Option<str> = .None
+    let spec_arg: Option<str> = .None
+    loop (i: u64 = first_flag) {
+        if i >= args.len() { break }
+        let arg = args[i].clone()
+        if arg == "--plugin" {
+            if i + 1 < args.len() {
+                plugin_arg = .Some(args[i + 1].clone())
+            }
+        } else if arg == "--spec" {
+            if i + 1 < args.len() {
+                spec_arg = .Some(args[i + 1].clone())
+            }
+        } else if arg == "--help" || arg == "-h" {
+            print_usage()?
+            return 0
+        } else {
+            let message = ""
+            message.push("unknown argument: ")
+            message.push(arg)
+            std.sys.Stdio.eprintln(message)
+            print_usage()?
+            return 2
+        }
+        if arg == "--plugin" || arg == "--spec" {
+            continue(i + 2)
+        }
+        continue(i + 1)
+    }
+
+    let plugin = match plugin_arg {
+        .Some(path) => absolute_path(path, cwd),
+        .None => match std.path.parent_view(cwd) {
+            .Some(parent) => match std.path.parent_view(parent) {
+                .Some(root) => std.path.join(root.to_owned(), "keybind-cheatsheet"),
+                .None => fail std.NotFound {},
+            },
+            .None => fail std.NotFound {},
+        },
+    }
+    if !path_exists(std.path.join(plugin, "plugin.toml")) {
+        let message = ""
+        message.push("plugin directory not found: ")
+        message.push(plugin)
+        std.sys.Stdio.eprintln(message)
+        return 2
+    }
+    let root = match std.path.parent_view(plugin) {
+        .Some(parent) => parent.to_owned(),
+        .None => cwd,
+    }
+    let default_spec = std.path.join(root, "tests/parser_spec.luau")
+    let spec = match spec_arg {
+        .Some(path) => absolute_path(path, cwd),
+        .None => default_spec,
+    }
+
+    let run_selftest = command == "verify" || command == "selftest"
+    let run_spec = command == "verify" || command == "spec"
+    if !run_selftest && !run_spec {
+        let message = ""
+        message.push("unknown command: ")
+        message.push(command)
+        std.sys.Stdio.eprintln(message)
+        print_usage()?
+        return 2
+    }
+
+    let ok: bool = true
+    if run_spec {
+        if path_exists(spec) {
+            std.sys.Stdio.write_out("== parser spec ==\n")?
+            let output = run_luau(spec, root)?
+            print_output(output)?
+            if !output_ok(output) {
+                ok = false
+            }
+        } else if spec_arg.is_some() || command == "spec" {
+            let message = ""
+            message.push("spec not found: ")
+            message.push(spec)
+            std.sys.Stdio.eprintln(message)
+            ok = false
+        } else {
+            let message = ""
+            message.push("parser spec not found, skipped: ")
+            message.push(spec)
+            std.sys.Stdio.eprintln(message)
+        }
+    }
+
+    if run_selftest {
+        std.sys.Stdio.write_out("== upstream self-test fixtures ==\n")?
+        let script = generate_selftest_script(plugin)?
+        let temp_path = std.path.join(plugin, "tests/__keybind_dev_selftest.luau")
+        std.sys.write_text(temp_path, script)?
+        let output = run_luau(temp_path, plugin)?
+        cleanup_file(temp_path)?
+        print_output(output)?
+        if !output_ok(output) {
+            ok = false
+        }
+    }
+
+    if ok { 0u8 } else { 1u8 }
+}
+
+test "lua string quotes for Lua" {
+    assert lua_string("a\"b") == "\"a\\\"b\""
+}
