@@ -53,3 +53,9 @@ noctalia msg plugins enable kenn/keybind-cheatsheet
 
 Luau files hot-reload. Reload Noctalia configuration after changing
 `plugin.toml`.
+
+## Verification tooling
+
+The dev-only Blood CLI in `tools/keybind-dev` runs the standalone parser suite
+and the plugin's upstream self-test fixtures. See
+[`tools/keybind-dev/README.md`](tools/keybind-dev/README.md) for commands.
