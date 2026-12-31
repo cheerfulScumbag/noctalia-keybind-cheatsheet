@@ -47,6 +47,24 @@ fn lua_literal(value: std.json.Value) -> str {
     }
 }
 
+fn lua_object_keys_literal(value: std.json.Value) -> str {
+    match value {
+        .Object { keys, .. } => {
+            let out: str = "{"
+            let count = std.buf.len(keys)
+            loop (i: u64 = 0) {
+                if i >= count { break }
+                if i > 0 { out.push(",") }
+                out.push(lua_string(std.buf.get(keys, i)))
+                continue(i + 1)
+            }
+            out.push("}")
+            out
+        },
+        _ => "{}",
+    }
+}
+
 fn equals(level: u64) -> str {
     let out = ""
     loop (i: u64 = 0) {
@@ -88,6 +106,7 @@ fn generate_selftest_script(plugin: str) -> str needs { std.sys.Fs } fails { std
         "[]"
     }
     let binds = std.json.Value.parse(binds_text)?
+    let expected_names = lua_object_keys_literal(expected)
 
     let out: str = ""
     out.push("local host = require(\"./host_mock\")\n")
@@ -138,7 +157,9 @@ fn generate_selftest_script(plugin: str) -> str needs { std.sys.Fs } fails { std
     out.push("assert(token ~= nil, \"selftest.json was not written\")\n")
     out.push("local report = host.noctalia.json.decode(token)\n")
     out.push("assert(type(report) == \"table\", \"selftest report did not decode\")\n")
-    out.push("local names = {\"mango\",\"hypr_conf\",\"niri\",\"hypr_lua\",\"fcitx\"}\n")
+    out.push("local names = ")
+    out.push(expected_names)
+    out.push("\n")
     out.push("local errors = false\n")
     out.push("for _, name in ipairs(names) do\n")
     out.push("  local case = report.cases[name]\n")
