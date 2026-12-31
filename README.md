@@ -1,15 +1,16 @@
 # Noctalia Keybind Cheatsheet
 
 A Noctalia v5 plugin source containing the `kenn/keybind-cheatsheet` plugin.
-Its event-driven data service reads Mango, Hyprland, or Niri keybindings once
-when Noctalia loads the plugin and whenever a refresh is explicitly requested.
-The panel opens from the prepared snapshot without reparsing configuration.
+Its event-driven data service reads Mango, Hyprland, or Niri keybindings and
+optional Fcitx5 input-method hotkeys once when Noctalia loads the plugin and
+whenever a refresh is explicitly requested. The panel opens from the prepared
+snapshot without reparsing configuration.
 
 
 For installation, configuration, compositor keybinds, and IPC commands, see
 [`keybind-cheatsheet/README.md`](keybind-cheatsheet/README.md).
 
-Hyprland and Niri users can help validate real compositor behavior using the
+Hyprland, Niri, and Fcitx5 users can help validate real behavior using the
 [`TESTING.md`](TESTING.md) checklist and report any compatibility issues.
 
 ## Acknowledgements

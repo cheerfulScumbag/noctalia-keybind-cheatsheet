@@ -1,9 +1,10 @@
 # Compositor Testing
 
 Mango is tested on a live desktop. The automated fixture suite covers Mango,
-Hyprland classic configuration, Hyprland Lua metadata, `hyprctl binds -j`, and
-Niri configuration parsing. Real Hyprland and Niri sessions are still needed
-before the first community-store submission.
+Hyprland classic configuration, Hyprland Lua metadata, `hyprctl binds -j`, Niri
+configuration parsing, and Fcitx5 input-method hotkeys. Real Hyprland, Niri,
+and Fcitx5 sessions are still needed before the first community-store
+submission.
 
 ## Install the test source
 
@@ -28,11 +29,18 @@ Testing is needed for:
 - Hyprland 0.55 or newer with Lua configuration
 - Niri with a single configuration file
 - Niri with recursive or globbed `include` files
+- Niri with a key bound more than once, to verify only the active bind shows
+- Hyprland keycode binds, to verify number-row and keypad names render
+- Fcitx5 input-method hotkeys when Fcitx5 is installed
 - Non-default configuration paths for every compositor
 - Automatic compositor detection and explicitly selected parser modes
 
 For Hyprland Lua mode, install `hyprctl` and confirm that `hyprctl binds -j`
 works before opening the panel.
+
+Fcitx5 hotkeys are optional and read from `~/.config/fcitx5` or
+`$XDG_CONFIG_HOME/fcitx5` on startup and refresh. They appear as virtual rows
+under `System` and cannot be edited in the cheatsheet.
 
 ## Checks
 
@@ -46,11 +54,17 @@ works before opening the panel.
 7. Restore hidden bindings and confirm bindings hidden for another compositor are unchanged.
 8. Add a custom description and color, then confirm both persist after reopening.
 9. Refresh repeatedly and confirm only the final keymap is shown without errors.
-10. Run the parser self-test:
+10. When Fcitx5 is installed, confirm its trigger, alternate trigger, group, and
+    Simplified/Traditional Chinese hotkeys appear under `System`, and that
+    changing an Fcitx5 hotkey updates the panel only after a refresh.
+11. Run the parser self-test:
 
    ```sh
    noctalia msg plugin kenn/keybind-cheatsheet:data all self-test
    ```
+
+   Confirm the report passes the Mango, Hyprland conf, Hyprland Lua, Niri, and
+   Fcitx5 cases.
 
 ## Reporting results
 

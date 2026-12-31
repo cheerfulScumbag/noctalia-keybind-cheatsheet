@@ -1,11 +1,11 @@
 [[plugin]]
 id = "kenn/keybind-cheatsheet"
 name = "Keybind Cheatsheet"
-version = "0.2.3"
+version = "0.3.5"
 author = "kenn"
 license = "MIT"
 icon = "keyboard"
-description = "Searchable keybindings for Mango, Hyprland, and Niri."
+description = "Searchable keybindings for Mango, Hyprland, and Niri, plus Fcitx5 input-method hotkeys."
 deprecated = false
-plugin_api = 4
-tags = ["bar", "panel", "utility", "system", "hyprland", "mangowc", "niri"]
+plugin_api = 43
+tags = ["bar", "panel", "utility", "system", "language", "hyprland", "mangowc", "niri"]

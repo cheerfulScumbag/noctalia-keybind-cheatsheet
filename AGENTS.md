@@ -4,7 +4,8 @@
 
 - This is a Noctalia data service, panel, and bar widget written in Luau.
 - Support Mango, Hyprland configuration, Hyprland Lua through
-  `hyprctl binds -j`, and Niri without compositor-specific background services.
+  `hyprctl binds -j`, Niri, and optional Fcitx5 input-method hotkeys without
+  compositor-specific background services.
 - Preserve low idle resource use: one event-driven data service may load the
   durable cache and parse once at plugin startup, but it must not use a
   filesystem watcher, polling loop, recurring timer, or persistent process.
@@ -20,6 +21,9 @@
   refresh is in progress or because a refresh failed.
 - Keep parser, cache, and refresh ownership in the data service. Panel
   `onOpen()` may only read the shared snapshot, reset view state, and render.
+- Fcitx5 hotkeys are read from Fcitx5 config only during startup or refresh and
+  merged into the snapshot as virtual `System` rows. Do not edit Fcitx files or
+  spawn Fcitx helper commands from the plugin.
 - The refresh button must bypass freshness checks and force a complete rescan.
 - Do not use panel ticks as a parsing scheduler. The data service refreshes only
   at startup, after relevant plugin setting changes, or on an explicit request.
@@ -48,6 +52,11 @@
 - Cover cache miss, cache restore followed by refresh, corrupt cache, forced
   refresh, and refresh failure without losing the last successful bindings.
 - Test changes to included files and glob directories, not only the root config.
-- Keep parser fixture coverage for Mango, Hyprland conf, Hyprland Lua, and Niri.
+- Keep parser fixture coverage for Mango, Hyprland conf, Hyprland Lua, Niri, and
+  Fcitx5.
+- Keep coverage for Niri duplicate-key resolution and readable keycode bind
+  names.
+- Run `noctalia msg plugin kenn/keybind-cheatsheet:data all self-test` to cover
+  all five fixture cases, including Fcitx5.
 - Verify real startup, refresh, and panel callback timing inside Noctalia;
   tight-loop host mocks are not a substitute for the host budgets.

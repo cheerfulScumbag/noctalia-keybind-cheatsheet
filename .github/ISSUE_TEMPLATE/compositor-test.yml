@@ -1,5 +1,5 @@
 name: Compositor test report
-description: Report Keybind Cheatsheet results from Mango, Hyprland, or Niri.
+description: Report Keybind Cheatsheet results from Mango, Hyprland, Niri, or Fcitx5.
 title: "[Compositor test]: "
 body:
   - type: markdown
@@ -16,6 +16,7 @@ body:
         - Hyprland Lua configuration
         - Niri
         - Mango
+        - Fcitx5 input-method hotkeys
     validations:
       required: true
 
